@@ -1,0 +1,18 @@
+# xref — ハーネス → 仕様の参照表（図書館蔵書管理）
+# 向き: from は必ずハーネス側、to は仕様の条項ID。
+entries:
+- from: 掟.md#三
+  to: L0-1
+  note: 同時に借りられる数の上限
+- from: 掟.md#三
+  to: L0-2
+  note: 同時に予約できる数の上限
+- from: 掟.md#三
+  to: L1-1
+  note: 貸出期間
+- from: glossary.md#貸出の上限
+  to: L0-1
+  note: 上限の値
+- from: constraints.md#境界事例の判定記録
+  to: L2-1
+  note: 取置き貸出が上限の対象外になる根拠

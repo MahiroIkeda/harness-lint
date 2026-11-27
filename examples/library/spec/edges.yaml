@@ -1,0 +1,43 @@
+# 条項どうしの型付きの辺と、被覆の宣言（図書館蔵書管理・抜粋）
+# 辺の型: REFINES（詳細化）/ CONSTRAINT（制約）/ EXCEPTION（例外）/ REFERS（準用）
+
+nodes:
+  L0-S: {layer: 0, kind: state_machine, file: L0_不変条件.md}
+  L0-1: {layer: 0, kind: invariant, file: L0_不変条件.md}
+  L0-2: {layer: 0, kind: invariant, file: L0_不変条件.md}
+  L1-1: {layer: 1, kind: rule, file: L1_機能規定.md}
+  L1-2: {layer: 1, kind: rule, file: L1_機能規定.md}
+  L1-3: {layer: 1, kind: rule, file: L1_機能規定.md}
+  L2-1: {layer: 2, kind: exception, file: L2_例外規定.md}
+
+actions:
+  貸出: {}
+  取置き貸出: {subtype_of: 貸出}
+  返却: {}
+  予約: {}
+
+edges:
+  - {id: E1, type: REFINES, from: L1-1, to: L0-S}
+  - {id: E2, type: REFINES, from: L1-2, to: L0-S}
+  - {id: E3, type: REFINES, from: L1-3, to: L0-S}
+  - {id: E4, type: REFINES, from: L2-1, to: L1-1}
+  - {id: E5, type: CONSTRAINT, from: L0-1, to: 貸出, effect: deny, condition: 貸出中の資料が上限に達している}
+  - {id: E6, type: CONSTRAINT, from: L0-2, to: 予約, effect: deny, condition: 予約が上限に達している}
+  - {id: E7, type: EXCEPTION, from: L2-1, to: L0-1, applies_to: 取置き貸出, effect: allow, overrides: [L0-1]}
+
+coverage:
+  states: [在架, 貸出中, 予約済み]
+  events: [貸出, 返却, 予約, 予約取消]
+  legal:
+    貸出: [在架, 予約済み]
+    返却: [貸出中]
+    予約: [貸出中, 予約済み]
+    予約取消: [貸出中, 予約済み]
+  claims:
+    - {state: 在架, event: 貸出, defined_by: [L1-1]}
+    - {state: 予約済み, event: 貸出, defined_by: [L1-1, L2-1]}
+    - {state: 貸出中, event: 返却, defined_by: [L1-2]}
+    - {state: 貸出中, event: 予約, defined_by: [L1-3]}
+    - {state: 予約済み, event: 予約, defined_by: [L1-3]}
+    - {state: 貸出中, event: 予約取消, defined_by: [L1-3]}
+    - {state: 予約済み, event: 予約取消, defined_by: [L1-3]}

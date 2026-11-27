@@ -1,0 +1,274 @@
+"""コマンドラインの入口。
+
+終了コード:
+    0 … 合格（--fail-on で指定した重さ以上の指摘が無い）
+    1 … 指摘あり
+    2 … 検査を実行できなかった（ディレクトリが無い、YAML が読めない、引数の誤りなど）
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from harness_lint import __version__, glossary, layers, xref
+from harness_lint.findings import Severity
+from harness_lint.hook import append_log, resolve_root, run_hook
+from harness_lint.layers import SpecFormatError
+from harness_lint.layout import (
+    DEFAULT_MAX_LINES,
+    DEFAULT_MAX_LINES_OKITE,
+    HarnessNotFoundError,
+)
+from harness_lint.report import FORMATS, render
+from harness_lint.runner import (
+    CheckResult,
+    Project,
+    any_failed,
+    load_glossary,
+    run_all,
+    run_graph,
+    run_layers,
+    run_lint,
+    run_xref,
+)
+from harness_lint.scaffold import scaffold
+
+EXIT_OK, EXIT_FINDINGS, EXIT_UNUSABLE = 0, 1, 2
+
+TERM_GRAPH_FILE = "用語依存グラフ.mmd"
+XREF_GRAPH_FILE = "仕様参照図.mmd"
+
+_FAIL_ON = {"error": Severity.ERROR, "gap": Severity.GAP, "warn": Severity.WARN}
+
+
+def _add_project_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "root", nargs="?", type=Path, default=Path(), help="プロジェクトのルート（既定: 現在地）"
+    )
+    parser.add_argument("--harness-dir", type=Path, help="ハーネスの場所（既定: ROOT/harness）")
+    parser.add_argument("--spec-dir", type=Path, help="仕様の場所（既定: ROOT/spec）")
+
+
+def _add_output_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--format", choices=FORMATS, default="text", help="出力形式")
+    parser.add_argument(
+        "--fail-on",
+        choices=tuple(_FAIL_ON),
+        default="gap",
+        help="この重さ以上の指摘があれば終了コード 1 にする（既定: gap）",
+    )
+
+
+def _add_id_pattern(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--id-pattern",
+        default=xref.DEFAULT_ID_PATTERN,
+        help=f"仕様の条項IDの正規表現（既定: {xref.DEFAULT_ID_PATTERN}）",
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="harness-lint",
+        description="ハーネス（掟・constraints・glossary）と階層化仕様を決定的に検査する。",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    check = commands.add_parser("check", help="すべての検査をまとめて実行する")
+    _add_project_options(check)
+    _add_output_options(check)
+    _add_id_pattern(check)
+    check.add_argument(
+        "--write-graphs", action="store_true", help="用語依存グラフと仕様参照図を書き出す"
+    )
+    check.add_argument("--log", type=Path, help="検査結果を JSON Lines で追記するファイル")
+
+    lint = commands.add_parser("lint", help="レイアウト規約を検査する")
+    _add_project_options(lint)
+    _add_output_options(lint)
+    lint.add_argument("--max-lines", type=int, default=DEFAULT_MAX_LINES)
+    lint.add_argument("--max-lines-okite", type=int, default=DEFAULT_MAX_LINES_OKITE)
+
+    graph = commands.add_parser("graph", help="用語の依存関係を検査し、Mermaid の図を出す")
+    _add_project_options(graph)
+    _add_output_options(graph)
+    graph.add_argument("--out", type=Path, help="図の書き出し先（省略時は標準出力）")
+
+    xref_parser = commands.add_parser("xref", help="ハーネス → 仕様の参照表を検査する")
+    _add_project_options(xref_parser)
+    _add_output_options(xref_parser)
+    _add_id_pattern(xref_parser)
+    xref_parser.add_argument("--out", type=Path, help="参照図（Mermaid）の書き出し先")
+
+    layers_parser = commands.add_parser("layers", help="階層化仕様（edges.yaml）を検査する")
+    _add_project_options(layers_parser)
+    _add_output_options(layers_parser)
+    layers_parser.add_argument(
+        "--edges", type=Path, help="検査するファイル（既定: SPEC/edges.yaml）"
+    )
+
+    impact = commands.add_parser("impact", help="条項を変更したときの波及先を列挙する")
+    impact.add_argument("node", help="変更しようとしている条項または行為のID")
+    _add_project_options(impact)
+    impact.add_argument("--edges", type=Path, help="読むファイル（既定: SPEC/edges.yaml）")
+
+    hook = commands.add_parser("hook", help="Claude Code の PostToolUse フックとして動く")
+    hook.add_argument("--root", type=Path, help="プロジェクトのルート（既定: CLAUDE_PROJECT_DIR）")
+    hook.add_argument("--harness-dir", type=Path)
+    hook.add_argument("--spec-dir", type=Path)
+    hook.add_argument("--fail-on", choices=tuple(_FAIL_ON), default="error")
+    hook.add_argument("--log", type=Path, help="検査結果を JSON Lines で追記するファイル")
+    _add_id_pattern(hook)
+
+    init = commands.add_parser("init", help="新しいドメインのハーネスの雛形を作る")
+    init.add_argument("target", type=Path, help="雛形を作るディレクトリ")
+    init.add_argument("--domain", required=True, help="ドメインの名前（例: 図書館蔵書管理）")
+    init.add_argument("--force", action="store_true", help="既にあるファイルを上書きする")
+    init.add_argument("--no-hook", action="store_true", help=".claude/settings.json を作らない")
+    return parser
+
+
+def _project(args: argparse.Namespace) -> Project:
+    return Project.at(args.root, args.harness_dir, args.spec_dir)
+
+
+def _finish(results: list[CheckResult], fmt: str) -> int:
+    print(render(results, fmt))
+    return EXIT_FINDINGS if any_failed(results) else EXIT_OK
+
+
+def _write(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
+def _cmd_check(args: argparse.Namespace) -> int:
+    project = _project(args)
+    results = run_all(project, _FAIL_ON[args.fail_on], args.id_pattern)
+    if args.write_graphs:
+        if (terms := load_glossary(project)) is not None and terms.terms:
+            _write(project.harness_dir / TERM_GRAPH_FILE, glossary.render_mermaid(terms))
+        if xref.is_ready(project.spec_dir, project.xref_path):
+            entries = xref.parse_xref(project.xref_path.read_text(encoding="utf-8"))
+            _write(project.harness_dir / XREF_GRAPH_FILE, xref.render_mermaid(entries))
+    if args.log:
+        append_log(args.log, "manual", None, results)
+    return _finish(results, args.format)
+
+
+def _cmd_lint(args: argparse.Namespace) -> int:
+    result = run_lint(
+        _project(args),
+        _FAIL_ON[args.fail_on],
+        max_lines=args.max_lines,
+        max_lines_okite=args.max_lines_okite,
+    )
+    return _finish([result], args.format)
+
+
+def _cmd_graph(args: argparse.Namespace) -> int:
+    project = _project(args)
+    result = run_graph(project, _FAIL_ON[args.fail_on])
+    terms = load_glossary(project)
+    if terms is not None and terms.terms:
+        diagram = glossary.render_mermaid(terms)
+        if args.out:
+            _write(args.out, diagram)
+        elif args.format == "text":
+            print(diagram)
+    return _finish([result], args.format)
+
+
+def _cmd_xref(args: argparse.Namespace) -> int:
+    project = _project(args)
+    result = run_xref(project, _FAIL_ON[args.fail_on], args.id_pattern)
+    if args.out and project.xref_path.is_file():
+        entries = xref.parse_xref(project.xref_path.read_text(encoding="utf-8"))
+        _write(args.out, xref.render_mermaid(entries))
+    return _finish([result], args.format)
+
+
+def _cmd_layers(args: argparse.Namespace) -> int:
+    result = run_layers(_project(args), _FAIL_ON[args.fail_on], edges_path=args.edges)
+    return _finish([result], args.format)
+
+
+def _cmd_impact(args: argparse.Namespace) -> int:
+    spec = layers.load_spec(args.edges or _project(args).edges_path)
+    try:
+        result = layers.impact(spec, args.node)
+    except KeyError:
+        print(f"未定義のID: {args.node}", file=sys.stderr)
+        return EXIT_UNUSABLE
+    print(f"「{result.node}」を変更したときの波及先（{len(result.dependents)}件）")
+    for name, reason in result.dependents.items():
+        print(f"  {name}  ← {reason}")
+    if result.cells:
+        print("定義が影響を受けうる（状態 × イベント）")
+        for state, event, defined_by in result.cells:
+            print(f"  （{state} × {event}）  defined_by={defined_by}")
+    return EXIT_OK
+
+
+def _cmd_hook(args: argparse.Namespace) -> int:
+    root = resolve_root(args.root)
+    project = Project.at(root, args.harness_dir, args.spec_dir)
+    payload = sys.stdin.buffer.read().decode("utf-8", errors="replace")
+    code, message = run_hook(
+        payload,
+        project,
+        root,
+        threshold=_FAIL_ON[args.fail_on],
+        id_pattern=args.id_pattern,
+        log_path=args.log,
+    )
+    if message:
+        print(message, file=sys.stderr)
+    return code
+
+
+def _cmd_init(args: argparse.Namespace) -> int:
+    for message in scaffold(args.target, args.domain, force=args.force, with_hook=not args.no_hook):
+        print(message)
+    print(f"次に: harness-lint check {args.target.as_posix()}")
+    return EXIT_OK
+
+
+_COMMANDS = {
+    "check": _cmd_check,
+    "lint": _cmd_lint,
+    "graph": _cmd_graph,
+    "xref": _cmd_xref,
+    "layers": _cmd_layers,
+    "impact": _cmd_impact,
+    "hook": _cmd_hook,
+    "init": _cmd_init,
+}
+
+
+def _use_utf8() -> None:
+    """Windows の既定の文字コードでも日本語の出力が崩れないようにする。"""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            with contextlib.suppress(ValueError, OSError):
+                reconfigure(encoding="utf-8", errors="replace")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    _use_utf8()
+    args = build_parser().parse_args(argv)
+    try:
+        return _COMMANDS[args.command](args)
+    except (HarnessNotFoundError, SpecFormatError) as exc:
+        print(f"harness-lint: {exc}", file=sys.stderr)
+        return EXIT_UNUSABLE
+
+
+if __name__ == "__main__":
+    sys.exit(main())
