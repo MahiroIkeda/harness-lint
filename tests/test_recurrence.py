@@ -128,6 +128,42 @@ def test_an_unrelated_lesson_does_not_satisfy_the_request(library, tags):
     assert hook(library)[0] == 2
 
 
+def break_cycle(root: Path) -> Restore:
+    """用語の定義を循環させる（GLOSSARY-CYCLE。関わる用語は 資料 と 貸出 の2つ）。"""
+    return _replace(
+        root / "harness" / "glossary.md", "### 資料\n上位: なし", "### 資料\n上位: 貸出"
+    )
+
+
+def test_a_violation_about_two_terms_asks_once_per_term(library):
+    fail_then_fix(library, break_cycle)
+    code, message = fail_then_fix(library, break_cycle)
+    assert code == 2
+    assert "GLOSSARY-CYCLE / 資料（2回）" in message and "GLOSSARY-CYCLE / 貸出（2回）" in message
+
+    # 片方の用語だけをタグに付けた教訓では、もう片方が残る
+    add_lesson(library, "--rule", "GLOSSARY-CYCLE", "--term", "資料", text="上位は一方向に。")
+    code, message = hook(library)
+    assert code == 2
+    assert "GLOSSARY-CYCLE / 貸出" in message and "GLOSSARY-CYCLE / 資料" not in message
+
+
+def test_one_lesson_tagged_with_every_term_satisfies_all_the_requests(library):
+    fail_then_fix(library, break_cycle)
+    assert fail_then_fix(library, break_cycle)[0] == 2
+    add_lesson(
+        library,
+        "--rule",
+        "GLOSSARY-CYCLE",
+        "--term",
+        "資料",
+        "--term",
+        "貸出",
+        text="上位は一方向に。",
+    )
+    assert hook(library) == OK
+
+
 def test_a_violation_that_stays_across_edits_counts_once(library):
     restore = break_term(library, "在架")
     for _ in range(3):
