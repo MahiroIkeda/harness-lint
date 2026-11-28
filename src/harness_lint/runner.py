@@ -16,8 +16,10 @@ from pathlib import Path
 from harness_lint import glossary as glossary_mod
 from harness_lint import layers as layers_mod
 from harness_lint import layout as layout_mod
+from harness_lint import wisdom as wisdom_mod
 from harness_lint import xref as xref_mod
 from harness_lint.findings import Finding, Severity, fails, unique
+from harness_lint.rules import CHECK_RULES
 
 
 class Status(StrEnum):
@@ -50,6 +52,10 @@ class Project:
     @property
     def edges_path(self) -> Path:
         return self.spec_dir / layers_mod.EDGES_FILE
+
+    @property
+    def wisdom_path(self) -> Path:
+        return self.harness_dir / wisdom_mod.WISDOM_FILE
 
 
 @dataclass(slots=True)
@@ -182,6 +188,47 @@ def run_all(project: Project, threshold: Severity, id_pattern: str) -> list[Chec
     for result in results:
         result.findings = unique(result.findings)
     return results
+
+
+def load_vocabulary(project: Project, id_pattern: str) -> wisdom_mod.Vocabulary:
+    """教訓のタグに使える名前を集める。用語は用語集から、条項は仕様の本文と edges.yaml から。"""
+    glossary = load_glossary(project)
+    clauses: set[str] = set()
+    if project.spec_dir.is_dir():
+        clauses |= xref_mod.collect_spec_ids(project.spec_dir, re.compile(id_pattern))
+    if project.edges_path.is_file():
+        nodes = layers_mod.load_spec(project.edges_path).get("nodes") or {}
+        clauses |= {str(name) for name in nodes}
+    return wisdom_mod.Vocabulary(
+        rules=CHECK_RULES,
+        terms=frozenset(glossary.names) if glossary is not None else frozenset(),
+        clauses=frozenset(clauses),
+    )
+
+
+def load_lessons(project: Project) -> tuple[list[wisdom_mod.Lesson], list[Finding]]:
+    """保存済みの教訓を読む。ファイルが無ければ0件。"""
+    path = project.wisdom_path
+    if not path.is_file():
+        return [], []
+    return wisdom_mod.parse_lessons(path.read_text(encoding="utf-8"))
+
+
+def append_lesson(project: Project, lesson: wisdom_mod.Lesson) -> None:
+    """教訓を1件、ファイルの末尾に足す。"""
+    path = project.wisdom_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8", newline="\n") as stream:
+        stream.write(lesson.to_json() + "\n")
+
+
+def run_wisdom(project: Project, threshold: Severity, id_pattern: str) -> CheckResult:
+    """保存済みの教訓をすべて検査する。"""
+    lessons, findings = load_lessons(project)
+    findings += wisdom_mod.check_lessons(lessons, load_vocabulary(project, id_pattern))
+    findings.sort(key=lambda f: f.line or 0)
+    note = f"教訓 {len(lessons)}件"
+    return _result("wisdom", _locate(findings, project.harness_dir), threshold, note)
 
 
 def summarize(results: list[CheckResult]) -> dict[str, int]:

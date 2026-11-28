@@ -39,7 +39,13 @@ LAYERS_RULES = (
     "R4-LAYER",
 )
 
-# ハーネスと仕様に対する検査（lint / graph / xref / layers）の規則
+WISDOM_RULES = (
+    "WISDOM-FORMAT",
+    "WISDOM-TAG",
+    "WISDOM-NUMBER",
+)
+
+# ハーネスと仕様に対する検査（lint / graph / xref / layers）の規則。教訓のタグに使えるのはこれだけ
 CHECK_RULES = frozenset(LINT_RULES + GRAPH_RULES + XREF_RULES + LAYERS_RULES)
 
-ALL_RULES = CHECK_RULES
+ALL_RULES = CHECK_RULES | frozenset(WISDOM_RULES)

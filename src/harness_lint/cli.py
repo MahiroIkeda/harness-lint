@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from harness_lint import __version__, glossary, layers, xref
+from harness_lint import __version__, glossary, layers, wisdom, xref
 from harness_lint.findings import Severity
 from harness_lint.hook import append_log, resolve_root, run_hook
 from harness_lint.layers import SpecFormatError
@@ -27,12 +28,17 @@ from harness_lint.report import FORMATS, render
 from harness_lint.runner import (
     CheckResult,
     Project,
+    Status,
     any_failed,
+    append_lesson,
     load_glossary,
+    load_lessons,
+    load_vocabulary,
     run_all,
     run_graph,
     run_layers,
     run_lint,
+    run_wisdom,
     run_xref,
 )
 from harness_lint.scaffold import scaffold
@@ -125,12 +131,46 @@ def build_parser() -> argparse.ArgumentParser:
     hook.add_argument("--log", type=Path, help="検査結果を JSON Lines で追記するファイル")
     _add_id_pattern(hook)
 
+    _add_wisdom_commands(commands.add_parser("wisdom", help="教訓を登録・検査・一覧する"))
+
     init = commands.add_parser("init", help="新しいドメインのハーネスの雛形を作る")
     init.add_argument("target", type=Path, help="雛形を作るディレクトリ")
     init.add_argument("--domain", required=True, help="ドメインの名前（例: 図書館蔵書管理）")
     init.add_argument("--force", action="store_true", help="既にあるファイルを上書きする")
     init.add_argument("--no-hook", action="store_true", help=".claude/settings.json を作らない")
     return parser
+
+
+def _add_tag_options(parser: argparse.ArgumentParser, purpose: str) -> None:
+    parser.add_argument(
+        "--rule", action="append", default=[], metavar="ID", help=f"{purpose}規則ID（複数可）"
+    )
+    parser.add_argument(
+        "--term", action="append", default=[], metavar="NAME", help=f"{purpose}用語（複数可）"
+    )
+    parser.add_argument(
+        "--clause", action="append", default=[], metavar="ID", help=f"{purpose}条項ID（複数可）"
+    )
+
+
+def _add_wisdom_commands(parser: argparse.ArgumentParser) -> None:
+    commands = parser.add_subparsers(dest="wisdom_command", required=True, metavar="WISDOM_COMMAND")
+
+    add = commands.add_parser("add", help="教訓を検査してから登録する")
+    _add_project_options(add)
+    _add_id_pattern(add)
+    _add_tag_options(add, "タグに付ける")
+    add.add_argument("--text", required=True, help=f"教訓の文章（{wisdom.MAX_TEXT}字まで）")
+
+    check = commands.add_parser("check", help="登録済みの教訓をすべて検査する")
+    _add_project_options(check)
+    _add_output_options(check)
+    _add_id_pattern(check)
+
+    listing = commands.add_parser("list", help="登録済みの教訓を一覧する")
+    _add_project_options(listing)
+    _add_tag_options(listing, "絞り込む")
+    listing.add_argument("--format", choices=("text", "json"), default="text", help="出力形式")
 
 
 def _project(args: argparse.Namespace) -> Project:
@@ -232,6 +272,55 @@ def _cmd_hook(args: argparse.Namespace) -> int:
     return code
 
 
+def _wisdom_add(args: argparse.Namespace) -> int:
+    project = _project(args)
+    lessons, findings = load_lessons(project)
+    if findings:
+        # 壊れた行があると連番を正しく振れないので、先に直してもらう
+        print(render([run_wisdom(project, Severity.ERROR, args.id_pattern)], "text"))
+        print("登録済みの教訓に問題があります。先に直してください。", file=sys.stderr)
+        return EXIT_FINDINGS
+    lesson = wisdom.new_lesson(
+        lessons, rules=args.rule, terms=args.term, clauses=args.clause, text=args.text
+    )
+    findings = wisdom.check_lessons([lesson], load_vocabulary(project, args.id_pattern), None)
+    if findings:
+        print(render([CheckResult("wisdom", Status.FAIL, findings)], "text"))
+        print("教訓は登録されていません。指摘を直して、もう一度登録してください。", file=sys.stderr)
+        return EXIT_FINDINGS
+    append_lesson(project, lesson)
+    print(f"登録: {lesson.label}")
+    return EXIT_OK
+
+
+def _wisdom_check(args: argparse.Namespace) -> int:
+    result = run_wisdom(_project(args), _FAIL_ON[args.fail_on], args.id_pattern)
+    return _finish([result], args.format)
+
+
+def _wisdom_list(args: argparse.Namespace) -> int:
+    lessons, _ = load_lessons(_project(args))
+    chosen = wisdom.select(lessons, rules=args.rule, terms=args.term, clauses=args.clause)
+    if args.format == "json":
+        print(json.dumps([lesson.to_dict() for lesson in chosen], ensure_ascii=False, indent=2))
+    else:
+        for lesson in chosen:
+            print(f"{lesson.label}  {lesson.text}")
+        print(f"教訓 {len(chosen)}件")
+    return EXIT_OK
+
+
+_WISDOM_COMMANDS = {
+    "add": _wisdom_add,
+    "check": _wisdom_check,
+    "list": _wisdom_list,
+}
+
+
+def _cmd_wisdom(args: argparse.Namespace) -> int:
+    return _WISDOM_COMMANDS[args.wisdom_command](args)
+
+
 def _cmd_init(args: argparse.Namespace) -> int:
     for message in scaffold(args.target, args.domain, force=args.force, with_hook=not args.no_hook):
         print(message)
@@ -247,6 +336,7 @@ _COMMANDS = {
     "layers": _cmd_layers,
     "impact": _cmd_impact,
     "hook": _cmd_hook,
+    "wisdom": _cmd_wisdom,
     "init": _cmd_init,
 }
 
