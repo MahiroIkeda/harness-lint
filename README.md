@@ -7,6 +7,11 @@ AIエージェントに守らせる規範（ハーネス）と、その元にな
 
 A deterministic linter for AI-agent harnesses (norms, rationale, glossary) and layered specifications, written in Python.
 
+![サンプルを検査して合格する様子と、掟に値を1行足して違反が検出される様子](docs/images/demo.svg)
+
+上は合格するサンプルの検査、下は掟に値を直接書いた1行を足したときの検査です。
+画像は [scripts/make_demo.py](scripts/make_demo.py) が実際にコマンドを実行し、その出力から作っています。
+
 ## なぜ作ったか
 
 AIエージェントに長い指示文を渡しても、仕様から外れた出力は起こります。指示文を増やすほど、

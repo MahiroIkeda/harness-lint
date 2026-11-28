@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 779 392" width="779" height="392" role="img" aria-label="harness-lint check の実行例">
+<rect width="779" height="392" rx="8" fill="#161b22"/>
+<style>text { white-space: pre; }</style>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Noto Sans Mono CJK JP', 'MS Gothic', monospace" font-size="14">
+<text x="20" y="34" fill="#ffffff" font-weight="bold">$ harness-lint check examples/library</text>
+<text x="20" y="56" fill="#d4d4d4">[PASS] lint</text>
+<text x="20" y="78" fill="#d4d4d4">[PASS] graph  用語 10語 / 参照 11辺 / ルート 3語（is-a 4・has-a 5・制約 2・refine 0）</text>
+<text x="20" y="100" fill="#d4d4d4">[PASS] xref  参照 5件 / 参照先の条項 4種</text>
+<text x="20" y="122" fill="#d4d4d4">[PASS] layers</text>
+<text x="20" y="144" fill="#d4d4d4">結果: ERROR 0件 / GAP 0件 / WARN 0件</text>
+<text x="20" y="166" fill="#d4d4d4"></text>
+<text x="20" y="188" fill="#8b949e"># 掟.md に「同時に借りられるのは5冊までとする。」の1行を足す</text>
+<text x="20" y="210" fill="#ffffff" font-weight="bold">$ harness-lint check examples/library</text>
+<text x="20" y="232" fill="#d4d4d4">[FAIL] lint</text>
+<text x="20" y="254" fill="#d4d4d4">  examples/library/harness/掟.md:31  ERROR  LAYOUT-NUMBER  数値＋単位が書かれている。値</text>
+<text x="20" y="276" fill="#d4d4d4">は仕様だけが定義し、ハーネスからは条項IDで参照する: 同時に借りられるのは5冊までとする。</text>
+<text x="20" y="298" fill="#d4d4d4">[PASS] graph  用語 10語 / 参照 11辺 / ルート 3語（is-a 4・has-a 5・制約 2・refine 0）</text>
+<text x="20" y="320" fill="#d4d4d4">[PASS] xref  参照 5件 / 参照先の条項 4種</text>
+<text x="20" y="342" fill="#d4d4d4">[PASS] layers</text>
+<text x="20" y="364" fill="#d4d4d4">結果: ERROR 1件 / GAP 0件 / WARN 0件</text>
+</g>
+</svg>
