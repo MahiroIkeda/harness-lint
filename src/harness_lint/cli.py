@@ -15,7 +15,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from harness_lint import __version__, glossary, layers, recurrence, wisdom, xref
+from harness_lint import __version__, glossary, layers, recall, recurrence, wisdom, xref
 from harness_lint.findings import Severity
 from harness_lint.hook import WisdomOptions, append_log, resolve_root, run_hook
 from harness_lint.layers import SpecFormatError
@@ -135,9 +135,17 @@ def build_parser() -> argparse.ArgumentParser:
     hook.add_argument(
         "--wisdom",
         action="store_true",
-        help="違反の繰り返しを数え、繰り返した違反が直ったときに教訓の登録を求める",
+        help="違反の繰り返しを数え、教訓の登録を求め、関係する教訓を指摘に添える",
     )
     _add_after(hook)
+    hook.add_argument(
+        "--wisdom-limit",
+        type=int,
+        default=recall.DEFAULT_LIMIT,
+        metavar="N",
+        help=f"指摘に添える教訓の数の上限（既定: {recall.DEFAULT_LIMIT}）",
+    )
+    _add_distance(hook)
 
     _add_wisdom_commands(commands.add_parser("wisdom", help="教訓を登録・検査・一覧する"))
 
@@ -171,6 +179,16 @@ def _add_after(parser: argparse.ArgumentParser) -> None:
         default=recurrence.DEFAULT_AFTER,
         metavar="N",
         help=f"N回目の違反が直ったときに教訓を求める（既定: {recurrence.DEFAULT_AFTER}）",
+    )
+
+
+def _add_distance(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--wisdom-distance",
+        type=int,
+        default=recall.DEFAULT_DISTANCE,
+        metavar="N",
+        help=f"用語のつながりを何歩までたどって教訓を探すか（既定: {recall.DEFAULT_DISTANCE}）",
     )
 
 
@@ -299,7 +317,12 @@ def _wisdom_options(args: argparse.Namespace) -> WisdomOptions:
             command_args += [option, value.as_posix()]
     if args.id_pattern != xref.DEFAULT_ID_PATTERN:
         command_args += ["--id-pattern", f"'{args.id_pattern}'"]
-    return WisdomOptions(after=args.wisdom_after, command_args=tuple(command_args))
+    return WisdomOptions(
+        after=args.wisdom_after,
+        limit=args.wisdom_limit,
+        distance=args.wisdom_distance,
+        command_args=tuple(command_args),
+    )
 
 
 def _cmd_hook(args: argparse.Namespace) -> int:

@@ -16,6 +16,7 @@ from pathlib import Path
 from harness_lint import glossary as glossary_mod
 from harness_lint import layers as layers_mod
 from harness_lint import layout as layout_mod
+from harness_lint import recall as recall_mod
 from harness_lint import recurrence as recurrence_mod
 from harness_lint import wisdom as wisdom_mod
 from harness_lint import xref as xref_mod
@@ -230,6 +231,15 @@ def run_wisdom(project: Project, threshold: Severity, id_pattern: str) -> CheckR
     findings.sort(key=lambda f: f.line or 0)
     note = f"教訓 {len(lessons)}件"
     return _result("wisdom", _locate(findings, project.harness_dir), threshold, note)
+
+
+def load_graph(project: Project) -> recall_mod.Graph:
+    """用語集と edges.yaml から、用語・条項のつながりのグラフを作る。無いものは使わない。"""
+    glossary = load_glossary(project)
+    spec_links: list[tuple[str, str]] = []
+    if project.edges_path.is_file():
+        spec_links = layers_mod.links(layers_mod.load_spec(project.edges_path))
+    return recall_mod.build_graph(glossary.edges if glossary is not None else {}, spec_links)
 
 
 def state_path(root: Path) -> Path:

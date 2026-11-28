@@ -78,6 +78,24 @@ def ancestors(action: str, actions: dict[str, dict[str, Any] | None]) -> list[st
         current = parent
 
 
+def links(spec: Spec) -> list[tuple[str, str]]:
+    """条項・行為どうしのつながりを、向きを捨てた対の列で返す。
+
+    辺の from・to・applies_to と、行為の subtype_of を拾う。型や向きは見ない。
+    「この条項の近くにある条項や行為」をたどるために使う。
+    """
+    pairs: list[tuple[str, str]] = []
+    for edge in _edges(spec):
+        ends = [edge.get(key) for key in ("from", "to", "applies_to")]
+        names = [end for end in ends if isinstance(end, str) and end]
+        pairs += [(a, b) for index, a in enumerate(names) for b in names[index + 1 :]]
+    for name, body in _actions(spec).items():
+        parent = (body or {}).get("subtype_of")
+        if isinstance(parent, str) and parent:
+            pairs.append((str(name), parent))
+    return pairs
+
+
 def check_layers(spec: Spec, file: str = EDGES_FILE) -> list[Finding]:
     """edges.yaml の内容を R1〜R4 で検査する。"""
     nodes, actions, edges = _nodes(spec), _actions(spec), _edges(spec)

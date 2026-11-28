@@ -12,6 +12,7 @@ AIエージェントがファイルを編集するたびにこのフックが呼
 * 同じ違反を繰り返したあとで直ったら、検査に合格していても終了コード 2 で終わり、
   教訓の登録を求める。登録されるまで、編集のたびに求め続ける
 * Stop フックとして呼ばれたときも、登録待ちが残っていれば終了コード 2 で終わる
+* 違反を差し戻すとき、その違反に関係する教訓を、指摘のあとに添える（recall.py）
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from harness_lint import recurrence
+from harness_lint import recall, recurrence
 from harness_lint.findings import Severity
 from harness_lint.layers import SpecFormatError
 from harness_lint.layout import HarnessNotFoundError
@@ -32,6 +33,7 @@ from harness_lint.runner import (
     Project,
     any_failed,
     blocking_findings,
+    load_graph,
     load_lessons,
     load_state,
     load_vocabulary,
@@ -52,10 +54,14 @@ class WisdomOptions:
     """教訓の仕組みの設定。
 
     after は、何回目の違反が直ったときに教訓を求めるか。
+    limit は、違反の差し戻しに添える教訓の数の上限。
+    distance は、用語のつながりを何歩までたどって教訓を探すか。
     command_args は、登録のコマンドを案内するときに添える引数（ルートの場所など）。
     """
 
     after: int = recurrence.DEFAULT_AFTER
+    limit: int = recall.DEFAULT_LIMIT
+    distance: int = recall.DEFAULT_DISTANCE
     command_args: tuple[str, ...] = ()
 
 
@@ -138,15 +144,20 @@ def run_hook(
     if edited is None or not is_watched(edited, project, root):
         return EXIT_OK, ""
     waiting: list[recurrence.Key] = []
+    related: list[recall.Candidate] = []
     state: recurrence.State = {}
     try:
         results = run_all(project, threshold, id_pattern)
         if wisdom is not None:
             vocabulary = load_vocabulary(project, id_pattern)
-            active = recurrence.keys_of(blocking_findings(results, threshold), vocabulary)
-            state = recurrence.advance(load_state(root), active)
+            lessons = load_lessons(project)[0]
+            blocking = blocking_findings(results, threshold)
+            state = recurrence.advance(load_state(root), recurrence.keys_of(blocking, vocabulary))
             save_state(root, state)
-            waiting = recurrence.pending(state, load_lessons(project)[0], vocabulary, wisdom.after)
+            waiting = recurrence.pending(state, lessons, vocabulary, wisdom.after)
+            query = recall.query_of(blocking, vocabulary)
+            ranked = recall.rank(lessons, query, load_graph(project), wisdom.distance)
+            related = ranked[: max(wisdom.limit, 0)]
     except (HarnessNotFoundError, SpecFormatError) as exc:
         return EXIT_BLOCK, f"【ハーネス検査を実行できません】{exc}"
     failed = any_failed(results)
@@ -154,13 +165,19 @@ def run_hook(
         extra: dict[str, object] | None = None
         if wisdom is not None:
             outcome = FAIL if failed else LESSON_REQUIRED if waiting else PASS
-            extra = {"outcome": outcome, "lessons_required": [key.label for key in waiting]}
+            extra = {
+                "outcome": outcome,
+                "lessons_required": [key.label for key in waiting],
+                "lessons_attached": [c.lesson.id for c in related] if failed else [],
+            }
         append_log(log_path, "hook", edited, results, extra)
     if failed:
         message = (
             "【ハーネス検査 FAIL】いまの編集で規約違反が生じました。以下を修正してください。\n"
             + format_text(results)
         )
+        if related:
+            message += "\n" + recall.render(related)
         return EXIT_BLOCK, message
     if wisdom is not None and waiting:
         return EXIT_BLOCK, recurrence.demand(waiting, state, wisdom.command_args)
