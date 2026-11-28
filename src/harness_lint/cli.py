@@ -127,7 +127,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_project_options(impact)
     impact.add_argument("--edges", type=Path, help="読むファイル（既定: SPEC/edges.yaml）")
 
-    hook = commands.add_parser("hook", help="Claude Code の PostToolUse フックとして動く")
+    hook = commands.add_parser("hook", help="Claude Code のフック（PostToolUse・Stop）として動く")
     hook.add_argument("--root", type=Path, help="プロジェクトのルート（既定: CLAUDE_PROJECT_DIR）")
     hook.add_argument("--harness-dir", type=Path)
     hook.add_argument("--spec-dir", type=Path)
