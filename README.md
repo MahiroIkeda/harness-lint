@@ -39,6 +39,7 @@ AIエージェントに長い指示文を渡しても、仕様から外れた出
 | `layers` | 階層化した仕様の構造 | 例外と制約が同じ行為に着地し、どちらが勝つか決まっていない |
 
 `check` は上の4つをまとめて実行します。`impact` は、条項を変えたときの波及先を列挙します。
+`wisdom` は、教訓の登録・検査・一覧を行います。
 規則の一覧は [docs/rules.md](docs/rules.md) にあります。
 
 ## 使い方
@@ -176,6 +177,40 @@ flowchart LR
 ハーネスと仕様以外のファイルを編集したときは、何もせずに通します。
 `--log` を付けると検査のたびに結果を1行ずつ記録するので、何回目の編集で合格したかを後から数えられます。
 
+## 繰り返した違反から教訓を貯める
+
+フックに `--wisdom` を付けると、エージェントが同じ違反を繰り返したときに教訓を書かせて貯め、
+次に関係する違反が起きたときに、その教訓を指摘と一緒に渡します。
+
+同じ違反が2回目に直ったとき、検査に合格していても登録を求めます。
+
+```text
+【教訓の登録が必要です】同じ違反を繰り返したあとで解消しました。次に同じ違反を避けるための教訓を登録してください。
+  GLOSSARY-UNDEFINED / 在架（2回）
+    harness-lint wisdom add . --rule GLOSSARY-UNDEFINED --term 在架 --text "（教訓の文章）"
+```
+
+教訓の文章はエージェントが書きます。保存の前に、タグ（規則ID・用語・条項ID）が実在するかを検査します。
+
+```text
+[FAIL] wisdom
+  ERROR  WISDOM-TAG  W-0002: 用語『延滞』が実在しない
+```
+
+次に関係する違反が起きると、指摘の後に教訓が付きます。
+
+```text
+[FAIL] lint
+  harness/glossary.md:20  ERROR  GLOSSARY-UNDEFINED  「在架」の上位『所在』が用語集に定義されていない
+【関連する教訓】以前、同じような違反のあとで登録された教訓です（1件）。
+  W-0001 [GLOSSARY-UNDEFINED / 在架]  上位に置く語は、先に用語集で定義する。
+```
+
+どの教訓を渡すかは、タグと用語のつながりだけで決めます。同じ入力には同じ順番を返します。
+文章の意味の近さは見ません。数え方と並べる順番は [docs/design.md](docs/design.md) に書いています。
+
+`harness-lint init my-domain --domain 学習塾の申込 --wisdom` で、この設定を含む雛形を作れます。
+
 ## 新しいドメインで始める
 
 ```bash
@@ -222,7 +257,7 @@ mypy
 
 ## 今後の予定
 
-- [繰り返した違反の教訓を貯めて、差し戻しに添える](https://github.com/MahiroIkeda/harness-lint/issues/4)（v0.2.0 の予定）
+- [教訓の候補を、意味の近さで並べ替える層を別リポジトリで作る](https://github.com/MahiroIkeda/harness-lint/issues/5)
 - [実在の公開仕様書への適用例を examples に追加する](https://github.com/MahiroIkeda/harness-lint/issues/1)
 - [ブラウザで試せるデモを GitHub Pages に置く](https://github.com/MahiroIkeda/harness-lint/issues/2)
 - [PyPI に公開する](https://github.com/MahiroIkeda/harness-lint/issues/3)
