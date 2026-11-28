@@ -31,7 +31,9 @@ from harness_lint.runner import (
     Status,
     any_failed,
     append_lesson,
+    blocking_findings,
     load_glossary,
+    load_graph,
     load_lessons,
     load_state,
     load_vocabulary,
@@ -211,6 +213,30 @@ def _add_wisdom_commands(parser: argparse.ArgumentParser) -> None:
     _add_tag_options(listing, "絞り込む")
     listing.add_argument("--format", choices=("text", "json"), default="text", help="出力形式")
 
+    candidates = commands.add_parser(
+        "candidates",
+        help="違反に関係する教訓の候補を、並べた順に出す（並べ替えの処理をつなぐための出力）",
+    )
+    _add_project_options(candidates)
+    _add_id_pattern(candidates)
+    _add_tag_options(candidates, "問い合わせる")
+    candidates.add_argument(
+        "--from-check",
+        action="store_true",
+        help="いま検査で見つかる違反を問い合わせにする（--rule などに足される）",
+    )
+    candidates.add_argument(
+        "--fail-on",
+        choices=tuple(_FAIL_ON),
+        default="error",
+        help="--from-check で、この重さ以上の指摘を問い合わせにする（既定: error）",
+    )
+    _add_distance(candidates)
+    candidates.add_argument(
+        "--limit", type=int, metavar="N", help="先頭のN件だけ出す（既定: 全件）"
+    )
+    candidates.add_argument("--format", choices=("text", "json"), default="text", help="出力形式")
+
     waiting = commands.add_parser("pending", help="教訓の登録を待っている違反を一覧する")
     _add_project_options(waiting)
     _add_id_pattern(waiting)
@@ -381,6 +407,36 @@ def _wisdom_list(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _wisdom_candidates(args: argparse.Namespace) -> int:
+    project = _project(args)
+    rules, subjects = set(args.rule), {*args.term, *args.clause}
+    if args.from_check:
+        threshold = _FAIL_ON[args.fail_on]
+        found = blocking_findings(run_all(project, threshold, args.id_pattern), threshold)
+        query = recall.query_of(found, load_vocabulary(project, args.id_pattern))
+        rules |= query.rules
+        subjects |= query.subjects
+    query = recall.Query(frozenset(rules), frozenset(subjects))
+    ranked = recall.rank(load_lessons(project)[0], query, load_graph(project), args.wisdom_distance)
+    if args.limit is not None:
+        ranked = ranked[: max(args.limit, 0)]
+    if args.format == "json":
+        document = {
+            "version": __version__,
+            "query": {"rules": sorted(query.rules), "subjects": sorted(query.subjects)},
+            "max_distance": args.wisdom_distance,
+            "candidates": [c.to_dict(position) for position, c in enumerate(ranked, 1)],
+        }
+        print(json.dumps(document, ensure_ascii=False, indent=2))
+    else:
+        for position, candidate in enumerate(ranked, 1):
+            lesson = candidate.lesson
+            where = f"階層{candidate.tier}・距離{candidate.distance}"
+            print(f"{position}. （{where}）{lesson.label}  {lesson.text}")
+        print(f"候補 {len(ranked)}件")
+    return EXIT_OK
+
+
 def _wisdom_pending(args: argparse.Namespace) -> int:
     project = _project(args)
     state = load_state(args.root)
@@ -423,6 +479,7 @@ _WISDOM_COMMANDS = {
     "add": _wisdom_add,
     "check": _wisdom_check,
     "list": _wisdom_list,
+    "candidates": _wisdom_candidates,
     "pending": _wisdom_pending,
     "dismiss": _wisdom_dismiss,
 }

@@ -225,3 +225,76 @@ def test_the_number_of_attached_lessons_is_limited(library, tmp_path):
         json.loads(line)["lessons_attached"] for line in log.read_text("utf-8").splitlines()
     ]
     assert attached == [["W-0005", "W-0004", "W-0003"], ["W-0005"], []]
+
+
+# ---- 候補の出力（並べ替えの処理をつなぐための差し込み口）
+
+
+def candidates(root: Path, capsys: pytest.CaptureFixture[str], *options: str) -> dict:
+    assert main(["wisdom", "candidates", str(root), "--format", "json", *options]) == 0
+    return json.loads(capsys.readouterr().out)
+
+
+def test_candidates_are_printed_as_json_with_the_reason_for_each(library, capsys):
+    register(library, UNDEFINED, "在架", text="上位に置く語は、先に用語集で定義する。")
+    register(library, CYCLE, "貸出中", text="上位は一方向にたどれるようにする。")
+    register(library, "R1-DANGLING", text="辺を足す前に、条項を定義する。")
+    capsys.readouterr()
+
+    report = candidates(library, capsys, "--rule", UNDEFINED, "--term", "在架")
+    assert report["query"] == {"rules": [UNDEFINED], "subjects": ["在架"]}
+    assert report["max_distance"] == 2
+    assert report["candidates"] == [
+        {
+            "rank": 1,
+            "tier": 0,
+            "distance": 0,
+            "matched_rules": [UNDEFINED],
+            "matched_subjects": ["在架"],
+            "nearby_subjects": [],
+            "id": "W-0001",
+            "rules": [UNDEFINED],
+            "terms": ["在架"],
+            "clauses": [],
+            "text": "上位に置く語は、先に用語集で定義する。",
+        },
+        {
+            "rank": 2,
+            "tier": 3,
+            "distance": 2,
+            "matched_rules": [],
+            "matched_subjects": [],
+            "nearby_subjects": ["貸出中"],
+            "id": "W-0002",
+            "rules": [CYCLE],
+            "terms": ["貸出中"],
+            "clauses": [],
+            "text": "上位は一方向にたどれるようにする。",
+        },
+    ]
+
+    assert [
+        c["id"] for c in candidates(library, capsys, "--term", "在架", "--limit", "1")["candidates"]
+    ] == ["W-0001"]
+    narrow = candidates(library, capsys, "--term", "在架", "--wisdom-distance", "1")
+    assert [c["id"] for c in narrow["candidates"]] == ["W-0001"]
+
+
+def test_candidates_can_be_asked_for_the_current_violations(library, capsys):
+    register(library, UNDEFINED, "在架", text="上位に置く語は、先に用語集で定義する。")
+    capsys.readouterr()
+    assert candidates(library, capsys, "--from-check")["candidates"] == []
+    break_term(library)
+    report = candidates(library, capsys, "--from-check")
+    assert report["query"] == {"rules": [UNDEFINED], "subjects": ["在架"]}
+    assert [c["id"] for c in report["candidates"]] == ["W-0001"]
+
+
+def test_candidates_text_output(library, capsys):
+    register(library, UNDEFINED, "在架", text="上位は先に定義する。")
+    capsys.readouterr()
+    assert main(["wisdom", "candidates", str(library), "--rule", UNDEFINED]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "1. （階層1・距離3）W-0001 [GLOSSARY-UNDEFINED / 在架]  上位は先に定義する。",
+        "候補 1件",
+    ]
