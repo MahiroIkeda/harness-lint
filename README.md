@@ -220,6 +220,15 @@ mypy
 （[tests/test_seeded.py](tests/test_seeded.py)）。違反を見逃さないことと、関係のない規則が巻き込まれないことの
 両方を確かめています。CI は Linux の Python 3.11〜3.14 と、Windows で実行します。
 
+## 今後の予定
+
+- [繰り返した違反の教訓を貯めて、差し戻しに添える](https://github.com/MahiroIkeda/harness-lint/issues/4)（v0.2.0 の予定）
+- [実在の公開仕様書への適用例を examples に追加する](https://github.com/MahiroIkeda/harness-lint/issues/1)
+- [ブラウザで試せるデモを GitHub Pages に置く](https://github.com/MahiroIkeda/harness-lint/issues/2)
+- [PyPI に公開する](https://github.com/MahiroIkeda/harness-lint/issues/3)
+
+変更の履歴は [CHANGELOG.md](CHANGELOG.md) にあります。
+
 ## 背景
 
 信州大学大学院での修士研究（仕様駆動開発と、AIエージェント向けのハーネスエンジニアリング）で使っている
