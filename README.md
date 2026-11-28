@@ -1,11 +1,24 @@
 # harness-lint
 
-[![CI](https://github.com/MahiroIkeda/harness-lint/actions/workflows/ci.yml/badge.svg)](https://github.com/MahiroIkeda/harness-lint/actions/workflows/ci.yml)
+[![CI](https://github.com/MahiroIkeda/harness-lint/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MahiroIkeda/harness-lint/actions/workflows/ci.yml)
+[![最新のリリース](https://img.shields.io/github/v/release/MahiroIkeda/harness-lint?label=release)](https://github.com/MahiroIkeda/harness-lint/releases/latest)
+[![対応する Python](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2FMahiroIkeda%2Fharness-lint%2Fmain%2Fpyproject.toml)](pyproject.toml)
+[![ライセンス](https://img.shields.io/github/license/MahiroIkeda/harness-lint)](LICENSE)
 
 AIエージェントに守らせる規範（ハーネス）と、その元になる仕様を、決定的に検査するコマンドラインツールです。
 規範が守られていない箇所をプログラムで検出し、AIエージェントに差し戻します。
 
 A deterministic linter for AI-agent harnesses (norms, rationale, glossary) and layered specifications, written in Python.
+
+- **検査する**：ハーネスの書き方、用語の依存関係、仕様への参照、仕様の構造を、4つの検査で確かめます。
+  検査に AI は使わず、同じ入力には同じ結果を返します。
+- **差し戻す**：Claude Code のフックとして動き、エージェントがファイルを編集するたびに検査して、違反を返します。
+- **教訓を渡す**：同じ違反を繰り返したら教訓を書かせて貯め、次に関係する違反が起きたときに指摘と一緒に渡します。
+
+ここまでを実装し、[リリース](https://github.com/MahiroIkeda/harness-lint/releases)として公開しています。
+テストは CI で、Linux の Python 3.11〜3.14 と、Windows の Python 3.13 で実行しています。
+版が 0.x の間は、コマンドの引数や出力の形式を変えることがあります。
+PyPI には公開していないので、[使い方](#使い方)のとおり、このリポジトリから入れます。
 
 ![サンプルを検査して合格する様子と、掟に値を1行足して違反が検出される様子](docs/images/demo.svg)
 
