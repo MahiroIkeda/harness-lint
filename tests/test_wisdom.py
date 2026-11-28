@@ -12,7 +12,7 @@ import pytest
 
 from harness_lint.cli import main
 
-from .support import rules
+from .support import EXAMPLE, rules
 
 # 図書館のサンプルに対して、すべての検査に合格する教訓
 VALID = {
@@ -211,3 +211,10 @@ def test_checker_reports_only_wisdom_rules():
     vocabulary = Vocabulary(frozenset({"R1-DANGLING"}), frozenset(), frozenset())
     lesson = Lesson("W-0001", ("R1-DANGLING",), ("未定義",), (), "辺を足す前に条項を定義する。")
     assert rules(check_lessons([lesson], vocabulary)) == {"WISDOM-TAG"}
+
+
+def test_lessons_shipped_with_the_example_are_valid(capsys):
+    assert main(["wisdom", "check", str(EXAMPLE), "--format", "json"]) == 0
+    result = json.loads(capsys.readouterr().out)["checks"][0]
+    assert result["findings"] == []
+    assert result["note"] == "教訓 3件"
