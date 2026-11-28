@@ -15,9 +15,9 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from harness_lint import __version__, glossary, layers, wisdom, xref
+from harness_lint import __version__, glossary, layers, recurrence, wisdom, xref
 from harness_lint.findings import Severity
-from harness_lint.hook import append_log, resolve_root, run_hook
+from harness_lint.hook import WisdomOptions, append_log, resolve_root, run_hook
 from harness_lint.layers import SpecFormatError
 from harness_lint.layout import (
     DEFAULT_MAX_LINES,
@@ -33,6 +33,7 @@ from harness_lint.runner import (
     append_lesson,
     load_glossary,
     load_lessons,
+    load_state,
     load_vocabulary,
     run_all,
     run_graph,
@@ -40,6 +41,7 @@ from harness_lint.runner import (
     run_lint,
     run_wisdom,
     run_xref,
+    save_state,
 )
 from harness_lint.scaffold import scaffold
 
@@ -130,6 +132,12 @@ def build_parser() -> argparse.ArgumentParser:
     hook.add_argument("--fail-on", choices=tuple(_FAIL_ON), default="error")
     hook.add_argument("--log", type=Path, help="検査結果を JSON Lines で追記するファイル")
     _add_id_pattern(hook)
+    hook.add_argument(
+        "--wisdom",
+        action="store_true",
+        help="違反の繰り返しを数え、繰り返した違反が直ったときに教訓の登録を求める",
+    )
+    _add_after(hook)
 
     _add_wisdom_commands(commands.add_parser("wisdom", help="教訓を登録・検査・一覧する"))
 
@@ -138,6 +146,9 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--domain", required=True, help="ドメインの名前（例: 図書館蔵書管理）")
     init.add_argument("--force", action="store_true", help="既にあるファイルを上書きする")
     init.add_argument("--no-hook", action="store_true", help=".claude/settings.json を作らない")
+    init.add_argument(
+        "--wisdom", action="store_true", help="フックの設定で、教訓の仕組みを有効にする"
+    )
     return parser
 
 
@@ -150,6 +161,16 @@ def _add_tag_options(parser: argparse.ArgumentParser, purpose: str) -> None:
     )
     parser.add_argument(
         "--clause", action="append", default=[], metavar="ID", help=f"{purpose}条項ID（複数可）"
+    )
+
+
+def _add_after(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--wisdom-after",
+        type=int,
+        default=recurrence.DEFAULT_AFTER,
+        metavar="N",
+        help=f"N回目の違反が直ったときに教訓を求める（既定: {recurrence.DEFAULT_AFTER}）",
     )
 
 
@@ -171,6 +192,19 @@ def _add_wisdom_commands(parser: argparse.ArgumentParser) -> None:
     _add_project_options(listing)
     _add_tag_options(listing, "絞り込む")
     listing.add_argument("--format", choices=("text", "json"), default="text", help="出力形式")
+
+    waiting = commands.add_parser("pending", help="教訓の登録を待っている違反を一覧する")
+    _add_project_options(waiting)
+    _add_id_pattern(waiting)
+    _add_after(waiting)
+    waiting.add_argument("--format", choices=("text", "json"), default="text", help="出力形式")
+
+    dismiss = commands.add_parser("dismiss", help="ある違反について、教訓を求めないことにする")
+    _add_project_options(dismiss)
+    dismiss.add_argument("--rule", required=True, metavar="ID", help="規則ID")
+    subject = dismiss.add_mutually_exclusive_group()
+    subject.add_argument("--term", metavar="NAME", help="用語")
+    subject.add_argument("--clause", metavar="ID", help="条項ID")
 
 
 def _project(args: argparse.Namespace) -> Project:
@@ -255,6 +289,19 @@ def _cmd_impact(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _wisdom_options(args: argparse.Namespace) -> WisdomOptions:
+    # 登録のコマンドを案内するとき、フックと同じ場所を見るように引数を添える
+    command_args: list[str] = []
+    if args.root is not None:
+        command_args.append(args.root.as_posix())
+    for option, value in (("--harness-dir", args.harness_dir), ("--spec-dir", args.spec_dir)):
+        if value is not None:
+            command_args += [option, value.as_posix()]
+    if args.id_pattern != xref.DEFAULT_ID_PATTERN:
+        command_args += ["--id-pattern", f"'{args.id_pattern}'"]
+    return WisdomOptions(after=args.wisdom_after, command_args=tuple(command_args))
+
+
 def _cmd_hook(args: argparse.Namespace) -> int:
     root = resolve_root(args.root)
     project = Project.at(root, args.harness_dir, args.spec_dir)
@@ -266,6 +313,7 @@ def _cmd_hook(args: argparse.Namespace) -> int:
         threshold=_FAIL_ON[args.fail_on],
         id_pattern=args.id_pattern,
         log_path=args.log,
+        wisdom=_wisdom_options(args) if args.wisdom else None,
     )
     if message:
         print(message, file=sys.stderr)
@@ -310,10 +358,50 @@ def _wisdom_list(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _wisdom_pending(args: argparse.Namespace) -> int:
+    project = _project(args)
+    state = load_state(args.root)
+    waiting = recurrence.pending(
+        state,
+        load_lessons(project)[0],
+        load_vocabulary(project, args.id_pattern),
+        args.wisdom_after,
+    )
+    if args.format == "json":
+        items = [
+            {"rule": k.rule, "kind": k.kind, "subject": k.subject, "count": state[k].count}
+            for k in waiting
+        ]
+        print(json.dumps(items, ensure_ascii=False, indent=2))
+    else:
+        for key in waiting:
+            print(f"{key.label}（{state[key].count}回）")
+        print(f"登録待ち {len(waiting)}件")
+    return EXIT_OK
+
+
+def _wisdom_dismiss(args: argparse.Namespace) -> int:
+    if args.term:
+        key = recurrence.Key(args.rule, recurrence.TERM, args.term)
+    elif args.clause:
+        key = recurrence.Key(args.rule, recurrence.CLAUSE, args.clause)
+    else:
+        key = recurrence.Key(args.rule)
+    state = load_state(args.root)
+    if key not in state:
+        print(f"記録に無い違反です: {key.label}", file=sys.stderr)
+        return EXIT_UNUSABLE
+    save_state(args.root, recurrence.dismiss(state, key))
+    print(f"取り下げ: {key.label}")
+    return EXIT_OK
+
+
 _WISDOM_COMMANDS = {
     "add": _wisdom_add,
     "check": _wisdom_check,
     "list": _wisdom_list,
+    "pending": _wisdom_pending,
+    "dismiss": _wisdom_dismiss,
 }
 
 
@@ -322,7 +410,14 @@ def _cmd_wisdom(args: argparse.Namespace) -> int:
 
 
 def _cmd_init(args: argparse.Namespace) -> int:
-    for message in scaffold(args.target, args.domain, force=args.force, with_hook=not args.no_hook):
+    messages = scaffold(
+        args.target,
+        args.domain,
+        force=args.force,
+        with_hook=not args.no_hook,
+        with_wisdom=args.wisdom,
+    )
+    for message in messages:
         print(message)
     print(f"次に: harness-lint check {args.target.as_posix()}")
     return EXIT_OK

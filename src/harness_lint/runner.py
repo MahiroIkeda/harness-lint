@@ -16,6 +16,7 @@ from pathlib import Path
 from harness_lint import glossary as glossary_mod
 from harness_lint import layers as layers_mod
 from harness_lint import layout as layout_mod
+from harness_lint import recurrence as recurrence_mod
 from harness_lint import wisdom as wisdom_mod
 from harness_lint import xref as xref_mod
 from harness_lint.findings import Finding, Severity, fails, unique
@@ -229,6 +230,39 @@ def run_wisdom(project: Project, threshold: Severity, id_pattern: str) -> CheckR
     findings.sort(key=lambda f: f.line or 0)
     note = f"教訓 {len(lessons)}件"
     return _result("wisdom", _locate(findings, project.harness_dir), threshold, note)
+
+
+def state_path(root: Path) -> Path:
+    return root / recurrence_mod.STATE_DIR / recurrence_mod.STATE_FILE
+
+
+def load_state(root: Path) -> recurrence_mod.State:
+    """違反の回数の記録を読む。まだ無ければ空。"""
+    path = state_path(root)
+    if not path.is_file():
+        return {}
+    return recurrence_mod.from_json(path.read_text(encoding="utf-8"))
+
+
+def save_state(root: Path, state: recurrence_mod.State) -> None:
+    """違反の回数の記録を書く。
+
+    記録は手元だけのものなので、置き場所のディレクトリごとバージョン管理の対象から外す。
+    書きかけのファイルを読まれないよう、別名で書いてから置き換える。
+    """
+    path = state_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ignore = path.parent / ".gitignore"
+    if not ignore.exists():
+        ignore.write_text("*\n", encoding="utf-8")
+    partial = path.with_suffix(".tmp")
+    partial.write_text(recurrence_mod.to_json(state), encoding="utf-8", newline="\n")
+    partial.replace(path)
+
+
+def blocking_findings(results: list[CheckResult], threshold: Severity) -> list[Finding]:
+    """threshold 以上の重さの指摘（検査を不合格にしている指摘）。"""
+    return [f for r in results for f in r.findings if f.severity.rank >= threshold.rank]
 
 
 def summarize(results: list[CheckResult]) -> dict[str, int]:

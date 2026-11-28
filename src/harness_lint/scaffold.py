@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
 
 OKITE_TEMPLATE = """# 掟 — {domain}ハーネス（規範層）
@@ -74,8 +75,33 @@ HOOK_SETTINGS = {
 }
 
 
+WISDOM_HOOK_COMMAND = "harness-lint hook --wisdom"
+
+
+def hook_settings(*, with_wisdom: bool = False) -> Mapping[str, object]:
+    """.claude/settings.json の内容。
+
+    with_wisdom を付けると、教訓の仕組みを有効にし、登録待ちを残したまま終わらないよう
+    Stop フックにも登録する。
+    """
+    if not with_wisdom:
+        return HOOK_SETTINGS
+    command = {"type": "command", "command": WISDOM_HOOK_COMMAND, "timeout": 60}
+    return {
+        "hooks": {
+            "PostToolUse": [{"matcher": "Edit|Write", "hooks": [command]}],
+            "Stop": [{"hooks": [command]}],
+        }
+    }
+
+
 def scaffold(
-    target: Path, domain: str, *, force: bool = False, with_hook: bool = True
+    target: Path,
+    domain: str,
+    *,
+    force: bool = False,
+    with_hook: bool = True,
+    with_wisdom: bool = False,
 ) -> list[str]:
     """target にハーネスの雛形を作り、何をしたかを1行ずつのメッセージで返す。
 
@@ -88,8 +114,9 @@ def scaffold(
         target / "harness" / "xref.yaml": XREF_TEMPLATE.format(domain=domain),
     }
     if with_hook:
-        settings = json.dumps(HOOK_SETTINGS, ensure_ascii=False, indent=2) + "\n"
-        files[target / ".claude" / "settings.json"] = settings
+        settings = hook_settings(with_wisdom=with_wisdom)
+        settings_text = json.dumps(settings, ensure_ascii=False, indent=2) + "\n"
+        files[target / ".claude" / "settings.json"] = settings_text
 
     messages: list[str] = []
     for path, content in files.items():
