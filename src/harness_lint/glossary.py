@@ -143,6 +143,7 @@ def check_glossary(glossary: Glossary, file: str = "glossary.md") -> list[Findin
                         f"「{term.name}」の上位『{parent}』が用語集に定義されていない",
                         file,
                         term.line,
+                        (term.name, parent),
                     )
                 )
     if cycle := find_cycle(glossary.edges):
@@ -154,6 +155,7 @@ def check_glossary(glossary: Glossary, file: str = "glossary.md") -> list[Findin
                 "定義が循環している: " + " → ".join(cycle),
                 file,
                 first.line,
+                tuple(dict.fromkeys(cycle)),
             )
         )
     return findings
@@ -173,6 +175,7 @@ def check_relations(glossary: Glossary, file: str = "glossary.md") -> list[Findi
                         f"「{term.name}」の関係型が、上位に無い親『{parent}』を参照している",
                         file,
                         term.line,
+                        (term.name, parent),
                     )
                 )
             if kind not in RELATION_TYPES:
@@ -185,6 +188,7 @@ def check_relations(glossary: Glossary, file: str = "glossary.md") -> list[Findi
                         f"{' / '.join(RELATION_TYPES)} のいずれでもない",
                         file,
                         term.line,
+                        (term.name, parent),
                     )
                 )
         if any_typed:
@@ -197,6 +201,7 @@ def check_relations(glossary: Glossary, file: str = "glossary.md") -> list[Findi
                         f"「{term.name}」の上位に関係型が付いていない: {'、'.join(untyped)}",
                         file,
                         term.line,
+                        (term.name, *untyped),
                     )
                 )
     return findings

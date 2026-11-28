@@ -221,3 +221,25 @@ def test_gap_can_be_tolerated_with_fail_on_error(library, capsys):
     code, report = run_check(library, capsys, "--fail-on", "error")
     assert code == 0
     assert report["summary"]["GAP"] == 1
+
+
+def _subjects(report: dict, rule: str) -> list[list[str]]:
+    return [f["subjects"] for c in report["checks"] for f in c["findings"] if f["rule"] == rule]
+
+
+@pytest.mark.parametrize(
+    ("seed_id", "rule", "expected"),
+    [
+        ("number-in-okite", "LAYOUT-NUMBER", []),
+        ("undefined-parent", "GLOSSARY-UNDEFINED", ["在架", "所在"]),
+        ("dangling-xref", "XREF-DANGLING", ["L1-99"]),
+        ("unscoped-exception", "R2-CONFLICT", ["取置き貸出", "L2-1", "L0-3"]),
+        ("uncovered-cell", "R3-UNCOVERED", ["在架", "貸出"]),
+    ],
+)
+def test_finding_names_the_terms_and_clauses_it_is_about(library, capsys, seed_id, rule, expected):
+    # 指摘には、関わる用語・条項の名前が付く。特定できない違反（値の直書きなど）では空になる
+    mutate = next(m for sid, _what, m, _c, _e in SEEDS if sid == seed_id)
+    mutate(library)
+    _, report = run_check(library, capsys)
+    assert _subjects(report, rule) == [expected]

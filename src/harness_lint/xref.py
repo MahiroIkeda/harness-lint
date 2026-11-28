@@ -153,6 +153,7 @@ def check_xref(
                     f"to『{entry.target}』が条項IDの形（{id_pattern.pattern}）に合わない",
                     file,
                     entry.line,
+                    (entry.target,),
                 )
             )
         elif spec_ids and entry.target not in spec_ids:
@@ -163,6 +164,7 @@ def check_xref(
                     f"to『{entry.target}』が仕様に見つからない（存在しない条項への参照）",
                     file,
                     entry.line,
+                    (entry.target,),
                 )
             )
     return findings

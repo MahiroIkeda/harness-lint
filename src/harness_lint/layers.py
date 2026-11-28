@@ -84,8 +84,10 @@ def check_layers(spec: Spec, file: str = EDGES_FILE) -> list[Finding]:
     known = set(nodes) | set(actions)
     findings: list[Finding] = []
 
-    def add(rule: str, severity: Severity, message: str) -> None:
-        findings.append(Finding(rule, severity, message, file))
+    def add(rule: str, severity: Severity, message: str, *subjects: object) -> None:
+        # subjects は、指摘に関わる条項・行為・状態・イベントの名前。文字列でないものは捨てる
+        names = tuple(dict.fromkeys(s for s in subjects if isinstance(s, str) and s))
+        findings.append(Finding(rule, severity, message, file, None, names))
 
     # R1: 参照先が存在するか
     for edge in edges:
@@ -96,10 +98,19 @@ def check_layers(spec: Spec, file: str = EDGES_FILE) -> list[Finding]:
                     "R1-DANGLING",
                     Severity.ERROR,
                     f"辺 {edge_id}: {key}={edge.get(key)} が未定義",
+                    edge.get("from"),
+                    edge.get("to"),
                 )
         applies_to = edge.get("applies_to")
         if applies_to and applies_to not in known:
-            add("R1-DANGLING", Severity.ERROR, f"辺 {edge_id}: applies_to={applies_to} が未定義")
+            add(
+                "R1-DANGLING",
+                Severity.ERROR,
+                f"辺 {edge_id}: applies_to={applies_to} が未定義",
+                edge.get("from"),
+                edge.get("to"),
+                applies_to,
+            )
 
     # R4: 型ごとの層の向き
     for edge in edges:
@@ -113,12 +124,16 @@ def check_layers(spec: Spec, file: str = EDGES_FILE) -> list[Finding]:
                     Severity.ERROR,
                     f"辺 {edge_id}: REFINES が親（{src}: L{src_layer}）から"
                     f"子（{dst}: L{dst_layer}）を指している",
+                    src,
+                    dst,
                 )
         if kind == "EXCEPTION" and dst in nodes and nodes[dst].get("kind") != "invariant":
             add(
                 "R4-LAYER",
                 Severity.ERROR,
                 f"辺 {edge_id}: EXCEPTION が外そうとしている {dst} は不変条件ではない",
+                src,
+                dst,
             )
 
     # R2: 例外と制約の衝突（行為ごと。上位の行為にかかる制約は下位の行為にも及ぶ）
@@ -148,6 +163,9 @@ def check_layers(spec: Spec, file: str = EDGES_FILE) -> list[Finding]:
                     f"overrides={sorted(overrides)}）と禁止（{deny.get('from')}: "
                     f"{deny.get('condition', '')}）が同時に着地する。"
                     f"{deny.get('from')} は例外の対象に含まれておらず、どちらが勝つか未定義",
+                    action,
+                    allow.get("from"),
+                    deny.get("from"),
                 )
 
     # R3: 被覆（到達できるセルのうち、条項が帰結を定めていないもの）
@@ -167,6 +185,7 @@ def check_layers(spec: Spec, file: str = EDGES_FILE) -> list[Finding]:
                 "R3-COVERAGE",
                 Severity.ERROR,
                 f"到達できないセル（{cell[0]} × {cell[1]}）を claims が主張している",
+                *cell,
             )
         for node in defined_by:
             if node != NO_EFFECT and node not in known:
@@ -174,12 +193,16 @@ def check_layers(spec: Spec, file: str = EDGES_FILE) -> list[Finding]:
                     "R3-COVERAGE",
                     Severity.ERROR,
                     f"セル（{cell[0]} × {cell[1]}）の defined_by に未定義の {node} がある",
+                    *cell,
+                    node,
                 )
     for state, event in sorted(legal - set(claimed)):
         add(
             "R3-UNCOVERED",
             Severity.GAP,
             f"到達できるセル（{state} × {event}）の帰結を定める条項が無い",
+            state,
+            event,
         )
     return findings
 

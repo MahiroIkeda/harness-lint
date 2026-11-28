@@ -32,13 +32,18 @@ _RANK = {Severity.WARN: 0, Severity.GAP: 1, Severity.ERROR: 2}
 
 @dataclass(frozen=True, slots=True)
 class Finding:
-    """指摘1件。file と line は分かる場合だけ入る。"""
+    """指摘1件。file と line は分かる場合だけ入る。
+
+    subjects は、この指摘に関わる用語・条項・行為の名前。検査器が特定できる場合だけ入れる。
+    「同じ用語で同じ違反を繰り返したか」を数える側が使い、合否の判定には使わない。
+    """
 
     rule: str
     severity: Severity
     message: str
     file: str | None = None
     line: int | None = None
+    subjects: tuple[str, ...] = ()
 
     @property
     def location(self) -> str:
@@ -49,6 +54,7 @@ class Finding:
     def to_dict(self) -> dict[str, object]:
         data = asdict(self)
         data["severity"] = self.severity.value
+        data["subjects"] = list(self.subjects)
         return data
 
 
