@@ -49,3 +49,5 @@ jobs:
       - run: python -m pip install .
       # このツール自身でサンプルを検査する。違反があればプルリクエストの該当行に注釈が付く
       - run: harness-lint check examples/library --format github
+      # サンプルの教訓も、タグが実在するものを指しているかを検査する
+      - run: harness-lint wisdom check examples/library --format github
