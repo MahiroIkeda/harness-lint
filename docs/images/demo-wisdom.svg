@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 813 634" width="813" height="634" role="img" aria-label="harness-lint の教訓の仕組みの実行例">
+<rect width="813" height="634" rx="8" fill="#161b22"/>
+<style>text { white-space: pre; }</style>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Noto Sans Mono CJK JP', 'MS Gothic', monospace" font-size="14">
+<text x="20" y="34" fill="#8b949e"># エージェントがファイルを編集すると、フックとして次のように呼ばれる</text>
+<text x="20" y="56" fill="#8b949e"># ここは、同じ違反（「在架」の上位が未定義）を2回起こして、直した直後</text>
+<text x="20" y="78" fill="#ffffff" font-weight="bold">$ harness-lint hook --wisdom &lt; 編集の通知.json</text>
+<text x="20" y="100" fill="#d4d4d4">【教訓の登録が必要です】同じ違反を繰り返したあとで解消しました。次に同じ違反を避けるための教</text>
+<text x="20" y="122" fill="#d4d4d4">訓を登録してください。</text>
+<text x="20" y="144" fill="#d4d4d4">  GLOSSARY-UNDEFINED / 在架（2回）</text>
+<text x="20" y="166" fill="#d4d4d4">    harness-lint wisdom add --rule GLOSSARY-UNDEFINED --term 在架 --text "（教訓の文章）"</text>
+<text x="20" y="188" fill="#d4d4d4">教訓には、何を見落としたかと、次にどうするかを短く書きます。--rule・--term・--clause は複数</text>
+<text x="20" y="210" fill="#d4d4d4">付けられるので、1件の教訓で複数の違反をまとめて扱えます。</text>
+<text x="20" y="232" fill="#d4d4d4"></text>
+<text x="20" y="254" fill="#8b949e"># エージェントが教訓を登録する</text>
+<text x="20" y="276" fill="#ffffff" font-weight="bold">$ harness-lint wisdom add --rule GLOSSARY-UNDEFINED --term 在架 --text "上位に置く語は、先に</text>
+<text x="20" y="298" fill="#ffffff" font-weight="bold">用語集で定義する。"</text>
+<text x="20" y="320" fill="#d4d4d4">登録: W-0001 [GLOSSARY-UNDEFINED / 在架]</text>
+<text x="20" y="342" fill="#d4d4d4"></text>
+<text x="20" y="364" fill="#8b949e"># 同じ違反がもう一度起きると、指摘のあとに教訓が付く</text>
+<text x="20" y="386" fill="#ffffff" font-weight="bold">$ harness-lint hook --wisdom &lt; 編集の通知.json</text>
+<text x="20" y="408" fill="#d4d4d4">【ハーネス検査 FAIL】いまの編集で規約違反が生じました。以下を修正してください。</text>
+<text x="20" y="430" fill="#d4d4d4">[FAIL] lint</text>
+<text x="20" y="452" fill="#d4d4d4">  harness/glossary.md:20  ERROR  GLOSSARY-UNDEFINED  「在架」の上位『所在』が用語集に定義さ</text>
+<text x="20" y="474" fill="#d4d4d4">れていない</text>
+<text x="20" y="496" fill="#d4d4d4">[PASS] graph  用語 10語 / 参照 11辺 / ルート 3語（is-a 4・has-a 5・制約 2・refine 0）</text>
+<text x="20" y="518" fill="#d4d4d4">[PASS] xref  参照 5件 / 参照先の条項 4種</text>
+<text x="20" y="540" fill="#d4d4d4">[PASS] layers</text>
+<text x="20" y="562" fill="#d4d4d4">結果: ERROR 1件 / GAP 0件 / WARN 0件</text>
+<text x="20" y="584" fill="#d4d4d4">【関連する教訓】以前、同じような違反のあとで登録された教訓です（1件）。</text>
+<text x="20" y="606" fill="#d4d4d4">  W-0001 [GLOSSARY-UNDEFINED / 在架]  上位に置く語は、先に用語集で定義する。</text>
+</g>
+</svg>
