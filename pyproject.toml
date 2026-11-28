@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "harness-lint"
-version = "0.1.0"
+version = "0.2.0"
 description = "AIエージェント向けハーネス（掟・constraints・glossary）と階層化仕様を、決定的に検査するコマンドラインツール"
 readme = "README.md"
 requires-python = ">=3.11"

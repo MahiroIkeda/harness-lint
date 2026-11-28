@@ -8,6 +8,30 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
+繰り返した違反の教訓を貯め、次の差し戻しに添える仕組みを足しました。
+`harness-lint hook --wisdom` を付けたときだけ動きます。付けなければ、フックの動きは 0.1.0 と同じです。
+検査（lint / graph / xref / layers）の判定と、終了コードの意味は変えていません。
+
+### Added
+
+- `wisdom add`：教訓を登録する。保存の前に、形式と、タグ（規則ID・用語・条項ID）が実在するかを検査する。
+- `wisdom check`：登録済みの教訓をすべて検査する。規則は `WISDOM-FORMAT`・`WISDOM-TAG`・`WISDOM-NUMBER`。
+- `wisdom list`：教訓を一覧する。タグで絞り込める。
+- `wisdom candidates`：違反に関係する教訓の候補を、順位と理由つきで出力する（`--format json`）。
+- `wisdom pending`・`wisdom dismiss`：教訓の登録待ちの一覧と、人による取り下げ。
+- `hook --wisdom`：違反が現れた回数を数え、繰り返した違反が直ったときに教訓の登録を求める。
+  違反を差し戻すときは、関係する教訓を指摘のあとに添える。
+  - `--wisdom-after N`：N回目の違反が直ったときに求める（既定は 2）。
+  - `--wisdom-limit N`：添える教訓の数の上限（既定は 3）。
+  - `--wisdom-distance N`：用語のつながりを何歩までたどって教訓を探すか（既定は 2）。
+- `hook` は Stop フックとしても呼べる。`--wisdom` を付けていて教訓の登録待ちがあれば、終了を止める。
+- `init --wisdom`：フックの設定で、教訓の仕組みを有効にする。
+- `--log` の記録に、検査の結末（`outcome`：`fail`・`lesson_required`・`pass`）を残す（`--wisdom` のとき）。
+- `--format json` の指摘に、関わる用語・条項の名前（`subjects`）を足した。
+- サンプル（`examples/library`）に教訓の例を足した。
+
 ## [0.1.0] - 2026-11-29
 
 最初のリリースです。
@@ -33,5 +57,6 @@
 - 図書館の蔵書管理を題材にしたサンプル（`examples/library`）。
 - 規則の一覧（`docs/rules.md`）と設計メモ（`docs/design.md`）。
 
-[unreleased]: https://github.com/MahiroIkeda/harness-lint/compare/v0.1.0...HEAD
+[unreleased]: https://github.com/MahiroIkeda/harness-lint/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/MahiroIkeda/harness-lint/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/MahiroIkeda/harness-lint/releases/tag/v0.1.0
