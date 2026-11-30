@@ -15,7 +15,7 @@ A deterministic linter for AI-agent harnesses (norms, rationale, glossary) and l
 - **差し戻す**：Claude Code のフックとして動き、エージェントがファイルを編集するたびに検査して、違反を返します。
 - **教訓を渡す**：同じ違反を繰り返したら教訓を書かせて貯め、次に関係する違反が起きたときに指摘と一緒に渡します。
 
-ここまでを実装し、[リリース](https://github.com/MahiroIkeda/harness-lint/releases)として公開しています。
+上の3つは実装済みで、[リリース](https://github.com/MahiroIkeda/harness-lint/releases)として公開しています。
 テストは CI で、Linux の Python 3.11〜3.14 と、Windows の Python 3.13 で実行しています。
 版が 0.x の間は、コマンドの引数や出力の形式を変えることがあります。
 PyPI には公開していないので、[使い方](#使い方)のとおり、このリポジトリから入れます。
