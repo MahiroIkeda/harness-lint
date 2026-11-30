@@ -97,7 +97,8 @@ def parse_lessons(text: str, file: str = WISDOM_FILE) -> tuple[list[Lesson], lis
     def add(rule: str, message: str, line: int) -> None:
         findings.append(Finding(rule, Severity.ERROR, message, file, line))
 
-    for number, raw in enumerate(text.splitlines(), 1):
+    # JSON Lines の行の区切りは "\n" だけ。splitlines() は U+2028 などでも分けるので使わない。
+    for number, raw in enumerate(text.split("\n"), 1):
         if not raw.strip():
             continue
         try:

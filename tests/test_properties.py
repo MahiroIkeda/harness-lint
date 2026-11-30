@@ -229,10 +229,9 @@ def test_the_record_survives_being_written_and_read_back(history):
 
 # ---- 教訓の読み書き
 
-# 教訓の文章に使える文字。改行にあたる文字は、検査（WISDOM-FORMAT）が登録の時点で弾く
-lesson_texts = st.text(
-    alphabet=st.characters(exclude_categories=["Cc", "Cs", "Zl", "Zp"]), min_size=1, max_size=40
-)
+# 教訓の文章。制御文字や行の区切りにあたる文字も含める（書き出すときに1行に収まる）。
+# 対にならないサロゲートだけは、UTF-8 のファイルに書けないので除く
+lesson_texts = st.text(alphabet=st.characters(exclude_categories=["Cs"]), min_size=1, max_size=40)
 
 
 @given(st.lists(st.tuples(st.sets(st.sampled_from(RULES), min_size=1), lesson_texts), max_size=5))
@@ -247,17 +246,21 @@ def test_lessons_survive_being_written_and_read_back(items):
     assert read == lessons
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="既知の不具合: 文章に行の区切りにあたる文字（U+0085・U+2028・U+2029）があると、"
-    "読み込むときにそこで行が分かれてしまう。登録の時点では弾かれない",
-)
 @pytest.mark.parametrize("separator", ["\u0085", "\u2028", "\u2029"], ids=["NEL", "LS", "PS"])
 def test_a_line_separator_inside_a_lesson_does_not_split_it(separator):
     lesson = Lesson("W-0001", ("R1-DANGLING",), (), (), f"前半{separator}後半")
     read, findings = parse_lessons(lesson.to_json() + "\n")
     assert findings == []
     assert read == [lesson]
+
+
+def test_lessons_separated_by_crlf_are_read_line_by_line():
+    first = Lesson("W-0001", ("R1-DANGLING",), (), (), "一つめ")
+    second = Lesson("W-0002", ("R1-DANGLING",), (), (), "二つめ")
+    read, findings = parse_lessons(first.to_json() + "\r\n" + second.to_json() + "\r\n")
+    assert findings == []
+    assert read == [first, second]
+    assert [lesson.line for lesson in read] == [1, 2]
 
 
 # ---- 同じ入力には同じ結果
